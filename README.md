@@ -47,6 +47,20 @@ Create bucket → R2 → Manage API tokens → *Object Read & Write* for that bu
 For public file URLs, enable the bucket's **r2.dev** public URL (or connect a custom domain) and put its host in `R2_PUBLIC_DOMAIN`.
 Leave it empty to keep the bucket private and get signed, expiring URLs.
 
+## Deploying on Vercel
+
+Set these Environment Variables in the Vercel project (Settings → Environment Variables), then redeploy:
+
+- `SECRET_KEY` (a new long random value), `DEBUG=false`
+- `MONGODB_URI`, and all `R2_*` values from your `.env`
+- `ALLOWED_HOSTS` with any custom domain you add (the `*.vercel.app` domains of the deployment are trusted automatically through Vercel's `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` variables)
+- `CORS_ALLOWED_ORIGINS` with the websites' origins (e.g. `https://www.presidentcrown.com`)
+- `ADMIN_ORIGINS` with `https://<your-api-domain>`, then run `python manage.py r2_cors` once so the admin can upload straight to R2
+
+Atlas: Vercel has no fixed IPs, so Network Access needs `0.0.0.0/0` (access is still protected by the database user and password).
+
+Static files (admin CSS, the Markdown editor) are served by WhiteNoise. Bulk upload *processing* needs a Celery worker and Redis, which Vercel can't run; run the worker elsewhere (e.g. a small VM or Railway/Render) with the same env vars, or upload with the single-asset form.
+
 ## Websites
 
 One backend serves many websites. Everything (blog posts, blog categories/tags, assets, asset categories) belongs to a website.
