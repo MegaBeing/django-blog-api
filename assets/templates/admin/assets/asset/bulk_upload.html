@@ -1,0 +1,222 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  #upload-progress { display:none; margin-top:1em; }
+  #upload-progress table { width:100%; }
+  .bar { background:var(--hairline-color,#eee); height:8px; border-radius:4px; overflow:hidden; min-width:120px; }
+  .bar > span { display:block; height:100%; width:0; background:var(--link-fg,#447e9b); transition:width .2s; }
+  .bar.err > span { background:var(--error-fg,#ba2121); width:100%; }
+  .bar.ok > span { background:#3c9a5f; width:100%; }
+  #overall { height:12px; margin:.5em 0 1em; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; Bulk upload
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p>
+    Choose the website, and optionally a category and type. Every file you select is saved as its own asset with those settings.
+    {% if direct_upload %}
+      Photos go straight from your browser to R2; the server then maps them to the database in the background,
+      so once the transfer finishes you can leave this page. See <a href="{{ jobs_url }}">Bulk upload jobs</a> for progress.
+    {% endif %}
+  </p>
+  <p class="errornote" id="client-errors" style="display:none"></p>
+  <form method="post" enctype="multipart/form-data" id="bulk-upload-form">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<p class="errornote">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <fieldset class="module aligned">
+      {% for field in form %}
+        <div class="form-row{% if field.errors %} errors{% endif %}">
+          {{ field.errors }}
+          <div>
+            <div class="flex-container">
+              {{ field.label_tag }} {{ field }}
+            </div>
+            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+      <div class="form-row"><div class="help" id="file-count"></div></div>
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" value="Upload" class="default" id="bulk-submit">
+    </div>
+  </form>
+
+  <div id="upload-progress" class="module">
+    <h2 id="progress-title">Uploading to R2…</h2>
+    <div class="bar" id="overall"><span></span></div>
+    <p id="progress-note">Keep this tab open until the transfer finishes (you can use other tabs meanwhile).</p>
+    <table><thead><tr><th>File</th><th>Progress</th><th>Status</th></tr></thead><tbody id="progress-rows"></tbody></table>
+  </div>
+</div>
+
+{{ relations|json_script:"asset-relations" }}
+{{ upload_config|json_script:"upload-config" }}
+<script>
+(function () {
+  const rel = JSON.parse(document.getElementById("asset-relations").textContent);
+  const cfg = JSON.parse(document.getElementById("upload-config").textContent);
+  const DIRECT = {{ direct_upload|yesno:"true,false" }};
+  const $ = (id) => document.getElementById(id);
+  const site = $("id_website"), cat = $("id_category"), typ = $("id_type"), files = $("id_files");
+  const form = $("bulk-upload-form"), submit = $("bulk-submit");
+
+  // Show only categories of the chosen website, and only types of that website linked to the chosen category.
+  function filter() {
+    for (const o of cat.options) {
+      if (!o.value) continue;
+      o.hidden = !site.value || rel.categories[o.value] !== site.value;
+    }
+    if (cat.selectedOptions[0] && cat.selectedOptions[0].hidden) cat.value = "";
+    for (const o of typ.options) {
+      if (!o.value) continue;
+      const t = rel.types[o.value];
+      o.hidden = !site.value || t.website !== site.value || (cat.value && !t.categories.includes(cat.value));
+    }
+    if (typ.selectedOptions[0] && typ.selectedOptions[0].hidden) typ.value = "";
+  }
+  site.addEventListener("change", filter);
+  cat.addEventListener("change", filter);
+  filter();
+  files.addEventListener("change", () => { $("file-count").textContent = files.files.length + " file(s) selected"; });
+
+  if (!DIRECT) {  // no R2: classic synchronous form post
+    form.addEventListener("submit", () => { submit.value = "Uploading…"; submit.disabled = true; });
+    return;
+  }
+
+  const csrf = form.querySelector("[name=csrfmiddlewaretoken]").value;
+  const postJSON = (url, data) => fetch(url, {
+    method: "POST", credentials: "same-origin",
+    headers: {"Content-Type": "application/json", "X-CSRFToken": csrf}, body: JSON.stringify(data),
+  }).then(async (r) => ({ok: r.ok, status: r.status, data: await r.json().catch(() => ({}))}));
+
+  function showErrors(errors) {
+    const lines = [];
+    for (const [field, msgs] of Object.entries(errors)) {
+      for (const m of [].concat(msgs)) lines.push((field === "__all__" ? "" : field + ": ") + m);
+    }
+    $("client-errors").innerHTML = "";
+    lines.forEach((l) => { const d = document.createElement("div"); d.textContent = l; $("client-errors").appendChild(d); });
+    $("client-errors").style.display = lines.length ? "" : "none";
+  }
+
+  // One PUT attempt with a timeout, so a stalled connection can never block the whole upload.
+  function putOnce(item, file, fill) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", item.url);
+      xhr.timeout = cfg.timeoutMs;
+      xhr.setRequestHeader("Content-Type", item.contentType);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + "%"; };
+      xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300 ? null : "R2 rejected the upload (HTTP " + xhr.status + ")");
+      xhr.onerror = () => resolve("Network or CORS error");
+      xhr.ontimeout = () => resolve("Timed out");
+      xhr.send(file);
+    });
+  }
+
+  async function putFile(item, file, row) {
+    const bar = row.querySelector(".bar"), fill = bar.firstElementChild, status = row.lastElementChild;
+    let err = null;
+    for (let attempt = 0; attempt <= cfg.retries; attempt++) {
+      status.textContent = attempt ? "Retrying (" + attempt + "/" + cfg.retries + ")…" : "Uploading…";
+      fill.style.width = "0";
+      err = await putOnce(item, file, fill);
+      if (!err) break;
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    }
+    bar.classList.add(err ? "err" : "ok");
+    status.textContent = err ? "Failed: " + err : "Uploaded";
+    return err;
+  }
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const list = Array.from(files.files);
+    if (!list.length) return showErrors({files: ["Select at least one file."]});
+    if (list.length > cfg.maxFiles) return showErrors({files: ["Too many files (" + list.length + "; max " + cfg.maxFiles + " per upload). Split them into smaller uploads."]});
+    submit.disabled = true; submit.value = "Preparing…";
+    const start = await postJSON(cfg.startUrl, {
+      website: site.value, category: cat.value, type: typ.value, alt_text: $("id_alt_text").value,
+      files: list.map((f) => ({name: f.name, size: f.size, type: f.type || "application/octet-stream"})),
+    });
+    if (!start.ok) { showErrors(start.data.errors || {__all__: ["Could not start upload (HTTP " + start.status + ")."]}); submit.disabled = false; submit.value = "Upload"; return; }
+    showErrors({});
+
+    // Progress table
+    form.style.display = "none"; $("upload-progress").style.display = "";
+    const rows = {};
+    for (const it of start.data.items) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td></td><td><div class='bar'><span></span></div></td><td>Waiting</td>";
+      tr.firstElementChild.textContent = list[it.index].name;
+      $("progress-rows").appendChild(tr); rows[it.id] = tr;
+    }
+    const leaveGuard = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", leaveGuard);
+
+    // Results not yet reported to the server. Every `batchSize` uploads we report them, and the server
+    // queues that batch immediately: work starts during the upload, and nothing is lost if the tab closes.
+    let pendingUp = [], pendingFail = {}, flushing = Promise.resolve(), jobGone = false;
+    let uploadedCount = 0;
+    function flush() {
+      if (!pendingUp.length && !Object.keys(pendingFail).length) return flushing;
+      const body = {uploaded: pendingUp, failed: pendingFail};
+      pendingUp = []; pendingFail = {};
+      flushing = flushing.then(() => postJSON(start.data.progressUrl, body)).then((r) => {
+        if (r.status === 410 || r.status === 409) jobGone = true;
+        else if (!r.ok) { pendingUp.push(...body.uploaded); Object.assign(pendingFail, body.failed); }  // retry with the next flush
+      }).catch(() => { pendingUp.push(...body.uploaded); Object.assign(pendingFail, body.failed); });
+      return flushing;
+    }
+
+    let next = 0, finished = 0;
+    const total = start.data.items.length, overall = $("overall").firstElementChild;
+    async function worker() {
+      while (next < total && !jobGone) {
+        const it = start.data.items[next++];
+        const err = await putFile(it, list[it.index], rows[it.id]);
+        if (err) pendingFail[it.id] = err; else { pendingUp.push(it.id); uploadedCount++; }
+        finished++; overall.style.width = (100 * finished / total) + "%";
+        $("progress-title").textContent = "Uploading to R2… " + finished + " / " + total;
+        if (pendingUp.length >= cfg.batchSize) flush();
+      }
+    }
+    await Promise.all(Array.from({length: Math.min(cfg.concurrency, total)}, worker));
+    await flush();
+    if (jobGone) {
+      window.removeEventListener("beforeunload", leaveGuard);
+      $("progress-title").textContent = "Upload stopped: this job was deleted or already finished.";
+      return;
+    }
+
+    $("progress-title").textContent = "Queuing the last files…";
+    const done = await postJSON(start.data.completeUrl, {uploaded: pendingUp, failed: pendingFail});
+    window.removeEventListener("beforeunload", leaveGuard);
+    const jobUrl = (done.data && done.data.jobUrl) || start.data.jobUrl;
+    if (done.ok) {
+      $("progress-title").textContent = uploadedCount + " of " + total + " file(s) uploaded. Processing in the background.";
+      $("progress-note").innerHTML = "You can leave this page now. <a href='" + jobUrl + "'>View job progress</a>";
+      setTimeout(() => { window.location = jobUrl; }, 1500);
+    } else {
+      $("progress-title").textContent = "Upload finished, but queuing failed";
+      $("progress-note").textContent = (done.data && done.data.error) || ("HTTP " + done.status);
+      const a = document.createElement("a"); a.href = jobUrl; a.textContent = " View job"; $("progress-note").appendChild(a);
+    }
+  });
+})();
+</script>
+{% endblock %}

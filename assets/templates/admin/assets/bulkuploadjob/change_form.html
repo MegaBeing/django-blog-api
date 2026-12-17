@@ -1,0 +1,36 @@
+{% extends "admin/change_form.html" %}
+{% block extrahead %}{{ block.super }}
+{% if running %}<meta http-equiv="refresh" content="3">{% endif %}
+<style>
+  .job-bar { background:var(--hairline-color,#eee); height:14px; border-radius:7px; overflow:hidden; margin:.5em 0; }
+  .job-bar > span { display:block; height:100%; background:#3c9a5f; }
+</style>
+{% endblock %}
+{% block field_sets %}
+{% if job %}
+<div class="module" style="padding:1em">
+  <h2 style="margin:-1em -1em 1em">Progress</h2>
+  <strong>{{ job.get_status_display }}</strong>
+  {% if running %}<span class="help"> — refreshing every 3 seconds</span>{% endif %}
+  <div class="job-bar"><span style="width:{{ percent }}%"></span></div>
+  <p>{{ counts.done }} done · {{ counts.failed }} failed · {{ counts.in_queue }} in queue ·
+     {{ counts.pending }} not yet reported by the browser · {{ job.total }} total</p>
+  {% if can_recover %}
+    <p class="help">The browser tab that started this upload is still sending files (or was closed).
+      Files are processed in batches of 25 as they arrive. If that tab was closed or got stuck,
+      click Recover: files that reached R2 are processed, the rest are marked failed.</p>
+    <form method="post" action="{% url 'admin:assets_bulkuploadjob_recover' job.pk %}" style="margin-bottom:1em">{% csrf_token %}
+      <input type="submit" value="Recover (upload tab closed or stuck)" class="button">
+    </form>
+  {% endif %}
+  <p><a href="{{ assets_url }}">View this website's assets</a></p>
+  {% if can_requeue %}
+    <form method="post" action="{% url 'admin:assets_bulkuploadjob_requeue' job.pk %}">{% csrf_token %}
+      <input type="submit" value="Re-queue waiting files" class="button">
+      <span class="help">Use this if the worker or Redis was down.</span>
+    </form>
+  {% endif %}
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

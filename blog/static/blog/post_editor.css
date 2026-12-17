@@ -1,0 +1,20 @@
+/* Markdown editor + asset picker for the Post admin. Neutral styling so it works in light and dark admin themes. */
+.form-row.field-body .EasyMDEContainer { width: 100%; max-width: 1100px; }
+.form-row.field-body .flex-container { display: block; }
+.EasyMDEContainer .CodeMirror { min-height: 420px; font-size: 14px; }
+.EasyMDEContainer .editor-preview, .EasyMDEContainer .editor-preview-side { background: #fff; color: #222; line-height: 1.7; }
+.editor-preview img, .editor-preview-side img { max-width: 100%; height: auto; border-radius: 4px; }
+.editor-preview table, .editor-preview-side table { border-collapse: collapse; }
+.editor-preview th, .editor-preview td, .editor-preview-side th, .editor-preview-side td { border: 1px solid #ccc; padding: 4px 8px; }
+.editor-preview iframe, .editor-preview-side iframe { width: 100%; aspect-ratio: 16/9; border: 0; }
+.post-preview-warning { background: #fff3cd; color: #664d03; padding: 6px 10px; margin-bottom: 8px; border-radius: 4px; }
+.asset-picker-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+.asset-picker { background: var(--body-bg, #fff); color: var(--body-fg, #333); width: min(960px, 94vw); max-height: 88vh; display: flex; flex-direction: column; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+.asset-picker header { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--hairline-color, #ddd); }
+.asset-picker header input { flex: 1; padding: 6px 8px; }
+.asset-picker .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 16px; overflow: auto; }
+.asset-picker .tile { border: 1px solid var(--hairline-color, #ddd); border-radius: 4px; overflow: hidden; cursor: pointer; background: none; padding: 0; text-align: left; color: inherit; }
+.asset-picker .tile:hover { outline: 2px solid var(--link-fg, #447e9b); }
+.asset-picker .tile img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.asset-picker .tile span { display: block; padding: 4px 6px; font-size: 11px; }
+.asset-picker footer { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-top: 1px solid var(--hairline-color, #ddd); }
