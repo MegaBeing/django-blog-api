@@ -3,7 +3,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
-from tinymce.models import HTMLField
 
 
 class SiteSluggedModel(models.Model):
@@ -51,21 +50,15 @@ class Post(models.Model):
         DRAFT = "draft", "Draft"
         PUBLISHED = "published", "Published"
 
-    class Format(models.TextChoices):
-        MARKDOWN = "markdown", "Markdown (recommended)"
-        HTML = "html", "HTML (legacy)"
-
     website = models.ForeignKey("websites.Website", on_delete=models.CASCADE, related_name="posts")
     title = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, blank=True)
     excerpt = models.TextField(blank=True, help_text="Short summary for post lists. Left blank, the first paragraph is used.")
-    format = models.CharField(max_length=10, choices=Format.choices, default=Format.MARKDOWN)
     body = models.TextField(
         blank=True,
         help_text="Markdown. Paste AI output copied as Markdown. Insert photos with the 'Insert asset' button, "
                   "or write ![Alt text](asset:S-1771).",
     )
-    content = HTMLField(blank=True, help_text="Legacy HTML posts only (format = HTML). Styling is removed on publish.")
     # Rendered output (sanitized, theme-neutral) and derived data; filled on save.
     content_html = models.TextField(blank=True, editable=False)
     toc = models.JSONField(default=list, blank=True, editable=False)
@@ -106,13 +99,12 @@ class Post(models.Model):
             errors["category"] = "This category belongs to a different website."
         if self.cover_id and self.cover.website_id != self.website_id:
             errors["cover"] = "This asset belongs to a different website."
-        source_field = "body" if self.format == self.Format.MARKDOWN else "content"
-        if not (getattr(self, source_field) or "").strip():
-            errors[source_field] = "Write the post here (or switch the format)."
+        if not (self.body or "").strip():
+            errors["body"] = "Write the post here."
         else:
             missing = self.render().missing_assets
             if missing:
-                errors[source_field] = (
+                errors["body"] = (
                     f"Unknown asset code(s) for {self.website}: {', '.join(missing)}. "
                     "Upload them first or use 'Insert asset'."
                 )

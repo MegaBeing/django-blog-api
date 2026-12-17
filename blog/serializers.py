@@ -75,12 +75,12 @@ class PostSerializer(SiteScopedSerializerMixin, serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     adjacent = serializers.SerializerMethodField()
 
-    STAFF_ONLY = ("body", "content", "format", "status")
+    STAFF_ONLY = ("body", "status")
 
     class Meta:
         model = Post
         fields = [
-            "id", "title", "slug", "excerpt", "format", "body", "content", "content_html", "toc", "reading_minutes",
+            "id", "title", "slug", "excerpt", "body", "content_html", "toc", "reading_minutes",
             "cover", "cover_detail", "author", "category", "category_detail", "tags", "tags_detail",
             "status", "published_at", "created_at", "updated_at", "adjacent",
         ]

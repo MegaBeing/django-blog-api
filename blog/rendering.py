@@ -1,5 +1,5 @@
 """
-Turn a post's source (Markdown or legacy HTML) into clean, theme-neutral HTML.
+Turn a post's Markdown into clean, theme-neutral HTML.
 
 The output keeps *structure only* (headings, paragraphs, lists, tables, images, links, quotes, code,
 whitelisted video/map embeds). Colours, fonts, classes, inline styles, <style> and <script> are removed,
@@ -151,13 +151,10 @@ def _add_heading_ids(html: str):
     return html, toc
 
 
-def render(source: str, fmt: str = "markdown", website=None) -> Rendered:
+def render(source: str, website=None) -> Rendered:
     out = Rendered()
-    if fmt == "markdown":
-        text, out.missing_assets = resolve_assets(source, website)
-        raw = markdown.markdown(text, extensions=["extra", "sane_lists", "toc"], output_format="html")
-    else:
-        raw = source or ""
+    text, out.missing_assets = resolve_assets(source, website)
+    raw = markdown.markdown(text, extensions=["extra", "sane_lists", "toc"], output_format="html")
     html, out.toc = _add_heading_ids(sanitize(raw))
     out.html = html
     words = len(_text(html).split())
@@ -170,6 +167,4 @@ def render(source: str, fmt: str = "markdown", website=None) -> Rendered:
 
 
 def render_post(post) -> Rendered:
-    fmt = getattr(post, "format", "markdown") or "markdown"
-    source = post.body if fmt == "markdown" else post.content
-    return render(source, fmt, post.website if post.website_id else None)
+    return render(post.body, post.website if post.website_id else None)

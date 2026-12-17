@@ -2,9 +2,9 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
-from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.routers import DefaultRouter, SimpleRouter
 
+from audit.views import obtain_auth_token
 from assets.views import AssetCategoryViewSet, AssetTypeViewSet, AssetViewSet
 from blog.views import CategoryViewSet, PostViewSet, TagViewSet
 from websites.views import WebsiteViewSet
@@ -24,7 +24,6 @@ site.register("asset-types", AssetTypeViewSet, basename="asset-type")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("tinymce/", include("tinymce.urls")),
     path("api/", include(root.urls)),
     path("api/sites/<slug:site_slug>/", include(site.urls)),
     path("api/auth/token/", obtain_auth_token),

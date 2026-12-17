@@ -81,8 +81,6 @@ Ask your AI tool for Markdown (or use its *Copy as Markdown*) and paste it into 
 - Everything is sanitized to plain structure: colours, fonts, classes, inline styles, `<style>` and `<script>` are removed, so each website applies its own theme.
 - Excerpt, reading time and the table of contents are filled in automatically on save. After renaming or replacing assets, run `python manage.py render_posts [--site <slug>]`.
 
-Older posts written in the rich-text editor are kept with **Format = HTML** (under *Legacy HTML*) and are sanitized the same way.
-
 Category, tag and cover must belong to the same website as the post (enforced in admin and API).
 
 ## API

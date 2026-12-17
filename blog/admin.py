@@ -49,8 +49,8 @@ class PostAdminForm(forms.ModelForm):
 class PostAdmin(admin.ModelAdmin):
     form = PostAdminForm
     change_form_template = "admin/blog/post/change_form.html"
-    list_display = ["title", "website", "status", "format", "category", "reading_minutes", "published_at"]
-    list_filter = ["website", "status", "format", "category"]
+    list_display = ["title", "website", "status", "category", "reading_minutes", "published_at"]
+    list_filter = ["website", "status", "category"]
     search_fields = ["title", "excerpt", "body"]
     prepopulated_fields = {"slug": ["title"]}
     filter_horizontal = ["tags"]
@@ -58,9 +58,7 @@ class PostAdmin(admin.ModelAdmin):
     readonly_fields = ["author", "reading_minutes", "created_at", "updated_at"]
     fieldsets = [
         ("Website", {"fields": ["website"]}),
-        ("Content", {"fields": ["title", "slug", "format", "body", "excerpt", "cover"]}),
-        ("Legacy HTML", {"fields": ["content"], "classes": ["collapse", "legacy-html"],
-                         "description": "Only used when Format is HTML. Colours, fonts and scripts are removed on publish."}),
+        ("Content", {"fields": ["title", "slug", "body", "excerpt", "cover"]}),
         ("Organisation", {"fields": ["category", "tags"]}),
         ("Publishing", {"fields": ["status", "published_at", "author", "reading_minutes", "created_at", "updated_at"]}),
     ]
@@ -79,13 +77,13 @@ class PostAdmin(admin.ModelAdmin):
         ] + super().get_urls()
 
     def preview_view(self, request):
-        """Render Markdown/HTML exactly as it will be published (assets resolved, sanitized)."""
+        """Render Markdown exactly as it will be published (assets resolved, sanitized)."""
         try:
             data = json.loads(request.body)
         except ValueError:
             return JsonResponse({"error": "Invalid JSON"}, status=400)
         website = Website.objects.filter(pk=data.get("website")).first() if data.get("website") else None
-        r = render(data.get("source", ""), data.get("format", "markdown"), website)
+        r = render(data.get("source", ""), website)
         warnings = []
         if r.missing_assets:
             warnings.append(f"Unknown asset code(s){'' if website else ' (choose a website first)'}: {', '.join(r.missing_assets)}")

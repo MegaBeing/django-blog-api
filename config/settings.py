@@ -68,10 +68,10 @@ INSTALLED_APPS = [
     'rest_framework.authtoken',
     'corsheaders',
     'storages',
-    'tinymce',
     'websites',
     'assets',
     'blog',
+    'audit',
 ]
 
 MIDDLEWARE = [
@@ -82,6 +82,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'audit.middleware.AuditContextMiddleware',  # lets audit logs name the acting user and IP
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -223,23 +224,21 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 10,
 }
 
-# Rich-text editor for blog post bodies (TinyMCE is bundled with django-tinymce; no API key needed).
-TINYMCE_DEFAULT_CONFIG = {
-    "height": 600,
-    "menubar": "file edit view insert format tools table",
-    "plugins": "advlist autolink lists link image media table code codesample fullscreen "
-               "preview searchreplace visualblocks wordcount charmap anchor",
-    "toolbar": "undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | "
-               "alignleft aligncenter alignright | bullist numlist outdent indent | "
-               "link image media table codesample | removeformat | code fullscreen preview",
-    # Keep HTML exactly as written: absolute URLs, iframes/embeds, custom classes and attributes.
-    "convert_urls": False,
-    "relative_urls": False,
-    "valid_elements": "*[*]",
-    "extended_valid_elements": "*[*]",
-    "valid_children": "+body[style|script],+div[style]",
-    "promotion": False,
-    "branding": False,
+# Logging. Audit lines (logins, logouts, create/update/delete) go to the "audit" logger on stdout,
+# which Vercel and most hosts collect. AUDIT_LOG_LEVEL=WARNING keeps only failed logins.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "standard"},
+    },
+    "root": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "WARNING")},
+    "loggers": {
+        "audit": {"handlers": ["console"], "level": os.getenv("AUDIT_LOG_LEVEL", "INFO"), "propagate": False},
+    },
 }
 
 # Background jobs (Celery + Redis). CELERY_EAGER=true runs tasks inline (no Redis/worker needed).

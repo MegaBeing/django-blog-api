@@ -2,9 +2,7 @@
 (function () {
   const cfg = JSON.parse(document.getElementById("post-editor-config").textContent);
   const body = document.getElementById("id_body");
-  const format = document.getElementById("id_format");
   const website = document.getElementById("id_website");
-  const legacy = document.querySelector("fieldset.legacy-html");
   if (!body || typeof EasyMDE === "undefined") return;
 
   const csrf = document.querySelector("[name=csrfmiddlewaretoken]").value;
@@ -18,7 +16,7 @@
         const r = await fetch(cfg.previewUrl, {
           method: "POST", credentials: "same-origin",
           headers: {"Content-Type": "application/json", "X-CSRFToken": csrf},
-          body: JSON.stringify({source: plain, format: "markdown", website: website && website.value}),
+          body: JSON.stringify({source: plain, website: website && website.value}),
         });
         const d = await r.json();
         const warn = (d.warnings || []).map((w) => `<div class="post-preview-warning">${esc(w)}</div>`).join("");
@@ -45,22 +43,6 @@
       "|", "preview", "side-by-side", "fullscreen", "|", "guide",
     ],
   });
-
-  // Show the Markdown editor or the legacy HTML editor depending on Format.
-  function syncFormat() {
-    const md = !format || format.value === "markdown";
-    const row = body.closest(".form-row");
-    if (row) row.style.display = md ? "" : "none";
-    if (legacy) {
-      legacy.style.display = md ? "none" : "";
-      if (!md) legacy.classList.remove("collapsed");
-      const details = legacy.querySelector("details");
-      if (details && !md) details.open = true;
-    }
-    if (md) setTimeout(() => mde.codemirror.refresh(), 0);
-  }
-  if (format) format.addEventListener("change", syncFormat);
-  syncFormat();
 
   // ---- Asset picker ---------------------------------------------------------------
   let state = {q: "", page: 1};
